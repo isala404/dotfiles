@@ -201,15 +201,11 @@ in
       # Communication
       "whatsapp"
 
-      # Tools
-      "steipete/tap/codexbar"
-
       # Utilities
       "macs-fan-control"
       "google-drive"
 
       # Network & Security
-      "openvpn-connect"
       "tailscale-app"
     ];
 
