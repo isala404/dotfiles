@@ -14,6 +14,8 @@ On macOS, `secretctl full-unlock` requires Touch ID, opens a mode `0600` Unix so
 
 On macOS, the BWS token is stored in the user's Keychain. Touch ID protects credential replacement, credential deletion, and the temporary full-access lease. On Linux, `systemd-creds` encrypts the token for the local machine and user, and the ciphertext is stored under `~/.config/secretctl/credentials` with mode `0600`. A same-user process can request decryption on either platform, so automatic operations allowed by policy do not require user presence.
 
+Containers have no `systemd-creds`, so on Linux a directory at `/etc/secretctl/tokens` takes precedence: the token for each backend is read from a file named after it, such as `/etc/secretctl/tokens/bws`, mounted by the platform from a Kubernetes Secret or similar. That store is read-only, so `auth set` and `auth delete` fail there and reveals are never cached. Anything running as the container's user can read the token file directly, so the policy is not a boundary inside such a container; scope the machine token to what the container may see.
+
 This is a local policy boundary, not remote BWS isolation. Root access, compromise of the full token, or replacement of the trusted binary defeats it.
 
 ## Configuration

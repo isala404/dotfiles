@@ -18,6 +18,9 @@ type systemdStore struct {
 }
 
 func New() Store {
+	if info, err := os.Stat(MountedTokenDir); err == nil && info.IsDir() {
+		return mountedStore{directory: MountedTokenDir}
+	}
 	configDir, err := os.UserConfigDir()
 	if err != nil {
 		return errorStore{err: fmt.Errorf("find user config directory: %w", err)}

@@ -92,3 +92,21 @@ func TestReferencesUseSeparateEntries(t *testing.T) {
 		t.Fatalf("expected two cache entries, got %d", len(store.values))
 	}
 }
+
+type readOnlyStore struct{ *memoryStore }
+
+func (readOnlyStore) Set(string, []byte) error { return securestore.ErrReadOnly }
+func (readOnlyStore) Delete(string) error      { return securestore.ErrReadOnly }
+
+func TestReadOnlyStoreSkipsCaching(t *testing.T) {
+	cache := New(readOnlyStore{newMemoryStore()})
+	if err := cache.Set("secret://bws/agents/id", []byte("value")); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.Delete("secret://bws/agents/id"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := cache.Get("secret://bws/agents/id"); found || err != nil {
+		t.Fatalf("found=%v err=%v", found, err)
+	}
+}

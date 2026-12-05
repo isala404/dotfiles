@@ -47,11 +47,19 @@ func (c Cache) Set(reference string, value []byte) error {
 	defer clear(payload)
 	binary.BigEndian.PutUint64(payload[:8], uint64(c.now().Add(TTL).Unix()))
 	copy(payload[8:], value)
-	return c.store.Set(account(reference), payload)
+	return ignoreReadOnly(c.store.Set(account(reference), payload))
 }
 
 func (c Cache) Delete(reference string) error {
-	return c.store.Delete(account(reference))
+	return ignoreReadOnly(c.store.Delete(account(reference)))
+}
+
+// A read-only store has nowhere to keep the cache, so every reveal fetches.
+func ignoreReadOnly(err error) error {
+	if errors.Is(err, securestore.ErrReadOnly) {
+		return nil
+	}
+	return err
 }
 
 func account(reference string) string {
