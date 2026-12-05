@@ -7,7 +7,8 @@
     # Darwin (macOS)
     nix-darwin.url = "github:LnL7/nix-darwin/master";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
-    nix-homebrew.url = "github:zhaofengli-wip/nix-homebrew";
+    # The newer launcher dropped the HOMEBREW_ORIGINAL_BREW_FILE export required by Homebrew 7.
+    nix-homebrew.url = "github:zhaofengli-wip/nix-homebrew/b00218e4aec0e5bf07d61a0bb13f842faa582d7b";
     # Homebrew's cask API metadata updates daily and assumes a recent brew, so
     # this pin has to be bumped whenever a cask starts using a DSL stanza the
     # pinned version doesn't know (e.g. command_wrapper, added in 6.0.13).

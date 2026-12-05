@@ -86,6 +86,7 @@ in
     git-crypt # Transparent file encryption in git
     cloudflared # Cloudflare tunnels
     nmap
+    openssh
 
     # ─────────────────────────────────────────
     # Build & Development Tools

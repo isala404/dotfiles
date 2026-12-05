@@ -1,6 +1,8 @@
 {
   lib,
   buildGoModule,
+  llvmPackages,
+  stdenv,
 }:
 
 buildGoModule {
@@ -12,6 +14,18 @@ buildGoModule {
   proxyVendor = true;
 
   subPackages = [ "cmd/secretctl" ];
+
+  # The prebuilt Bitwarden SDK archives embed LLVM metadata that patched Go rejects.
+  # Remove those sections from the verified module's build copy and keep cgo validation enabled.
+  preBuild = lib.optionalString stdenv.hostPlatform.isDarwin ''
+    go mod download github.com/bitwarden/sdk-go/v2
+    sdk_dir=$(go list -m -f '{{.Dir}}' github.com/bitwarden/sdk-go/v2)
+    archive="$sdk_dir/internal/cinterface/lib/darwin-${if stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}/libbitwarden_c.a"
+    ${lib.getExe' llvmPackages.llvm "llvm-objcopy"} --remove-section '__LLVM,__bitcode' \
+      --remove-section '__LLVM,__cmdline' "$archive" "$TMPDIR/libbitwarden_c.a"
+    chmod u+w "$archive"
+    cat "$TMPDIR/libbitwarden_c.a" > "$archive"
+  '';
 
   postInstall = ''
     mkdir -p $out/libexec/secretctl
