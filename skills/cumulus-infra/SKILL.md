@@ -24,30 +24,26 @@ When a task involves BWS, Bitwarden, or provider-side credential retrieval, crea
 
 For Kubernetes Secret objects, ExternalSecrets, or secret-sync behavior, read `references/secrets.md`. Never display a cluster-managed secret value.
 
-## Rule one: the API is reachable over the tailnet only
+## Rule one: access is tailnet identity, nothing copied
 
-The API server is not exposed to the internet. The host firewall allows 6443 from `10.0.0.0/8` and `100.64.0.0/10` only, so the node's tailnet address is the way in and no tunnel is needed.
+The API server is not exposed to the internet, and the tailnet policy grants 6443 to nobody. kubectl goes through the Tailscale operator's API server proxy at `tailscale-operator.tail6434ad.ts.net`. The kubeconfig holds no credential: the proxy maps the caller's tailnet identity to Kubernetes groups through the `tailscale.com/cap/kubernetes` grant in the gitops repo's `infra/tailscale/policy.hujson`. Admins and the Pi get `system:masters`.
 
 ```bash
 kubectl config use-context polaris-k3s   # already the default
 kubectl get nodes
+# on a new device:
+tailscale configure kubeconfig tailscale-operator   # then rename the context to polaris-k3s
 ```
 
-The context points at the node's MagicDNS name on port 6443. **Check the context before anything that writes.** Other contexts on this machine are unrelated clusters and one of them is a retired host, so a bare `kubectl` after someone else switched contexts is a real hazard:
+**Check the context before anything that writes.** Other contexts on this machine are unrelated clusters, so a bare `kubectl` after someone else switched contexts is a real hazard:
 
 ```bash
 kubectl config current-context
 ```
 
-SSH reaches the host over the same tailnet, as `ssh polaris`, so a tailnet outage takes out both paths at once. There is no public fallback to reach for: port 22 is closed on the public address, and 6443 never was open. What exists instead is a watchdog on the host that reopens 22 to the internet after the tailnet has been down for about ten minutes, at which point `ssh polaris-direct` works and can carry a forward:
+The tailnet policy itself lives in git and a workflow applies it on push to `v2`; the admin console is read-only for it. Change access by editing that file.
 
-```bash
-ssh -M -S /private/tmp/polaris-tunnel.sock -f -N -L 16443:127.0.0.1:6443 polaris-direct
-# point a copy of the kubeconfig at 127.0.0.1:16443
-ssh -S /private/tmp/polaris-tunnel.sock -O exit polaris-direct
-```
-
-Keep the control socket path under 104 bytes, so not in a scratchpad directory, and close only your own socket. Never point a kubeconfig at the public address on 6443; the firewall drops it and the timeout looks like an outage.
+SSH reaches the host over the same tailnet, as `ssh polaris`, so a tailnet outage takes out both paths at once. Port 22 is closed on the public address and there is no public fallback. If the tailnet is down, use the provider's rescue console and `k3s kubectl` on the host.
 
 `ssh polaris` is interactive by design. Tailscale SSH answers on the tailnet and the ACL uses `action: check`, so it prints a `login.tailscale.com` URL and waits for a browser confirmation. **Scripted SSH over the tailnet therefore hangs rather than failing**, which is easy to misread as the host being down. For automation, open one multiplexed master and reuse it; an established connection survives even the firewall closing 22 underneath it.
 

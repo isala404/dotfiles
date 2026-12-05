@@ -16,7 +16,7 @@ nftables, and the host owns exactly one table, `inet cumulus_host`, installed fr
 - ICMP and ICMPv6 from anywhere
 - 22, 6443, 10250 and 4240 from `10.0.0.0/8` and `100.64.0.0/10` only
 - UDP 41641, which is Tailscale's direct-connection port
-- whatever is in `failsafe_ports`, which is empty unless the tailnet watchdog has opened it
+- UDP 53 to the public address, for the emergency DNS tunnel
 
 Port 80 is closed. The Gateway has no listener on it and both issuers solve dns01, so Cloudflare serves the redirect at the edge.
 
@@ -28,11 +28,11 @@ The table also carries a `gateway_mark_fix` chain, which is not firewalling. Cil
 
 **443 is Cloudflare-only, so you cannot test the origin directly.** `curl --resolve <host>:443:<public-ip>` times out by design; that is not a fault and not a reason to go looking at Envoy. Test through Cloudflare, or from the node itself. The two sets are refreshed daily by `cumulus-cloudflare-ips`, which validates a fetched list before installing it and keeps the previous one on rejection. If Cloudflare adds a range and every site fails at once, `systemctl start cumulus-cloudflare-ips.service` is the fix.
 
-**SSH is tailnet-only, with a watchdog as the escape hatch.** `cumulus-tailscale-failsafe` runs every minute and adds 22 to `failsafe_ports` after ten consecutive failed tailnet checks, then removes it when the tailnet recovers, mailing on each transition. If you test it by hand, stop the timer first or the next tick undoes you. Deleting and recreating the table resets both the Cloudflare sets and the failsafe, which is why the apply wrapper re-runs both scripts.
+**SSH is tailnet-only.** Port 22 is closed on the public address. The `cumulus-tailscale-failsafe` timer that used to reopen it is disabled on the host; the break-glass is the provider rescue console.
 
 The consequence for daily work: **the API server is unreachable from outside private ranges.** k3s itself binds `*:6443`, so this firewall is the only thing keeping the control plane off the internet. Never add a blanket accept for 6443 and never assume k3s is doing the restricting.
 
-Tailscale bridges the gap. The host is joined as `polaris`, tagged `tag:infra`, so its tailnet address falls inside the permitted `100.64.0.0/10` and kubectl works with no tunnel. Tailscale SSH is on and hijacks port 22 on the tailnet address, so the node's own sshd is not what answers there. The ACL uses `action: check`, which means a browser confirmation: **scripted SSH over the tailnet hangs rather than failing.** For automation, open a multiplexed master and reuse it, since an established connection survives the firewall closing 22. It advertises no routes and accepts none: pulling tailnet subnet routes onto this node would risk colliding with the pod and service CIDRs.
+The firewall still accepts 6443 from `100.64.0.0/10`, but the tailnet policy grants that port to nobody; kubectl goes through the Tailscale operator's proxy instead. The host is joined as `polaris`, tagged `tag:infra`. Tailscale SSH is on and hijacks port 22 on the tailnet address, so the node's own sshd is not what answers there. The ACL uses `action: check`, which means a browser confirmation: **scripted SSH over the tailnet hangs rather than failing.** For automation, open a multiplexed master and reuse it, since an established connection survives the firewall closing 22. It advertises no routes and accepts none: pulling tailnet subnet routes onto this node would risk colliding with the pod and service CIDRs.
 
 ## k3s configuration lives in a file, not in flags
 

@@ -90,7 +90,7 @@ Then check `kubectl config current-context`. Other contexts on this machine poin
 
 A TLS error naming a hostname rather than a timeout means the certificate has no SAN for the address you used. The SAN list lives in `clusters/polaris-k3s/k3s-server-config.yaml`, and k3s only reissues the serving certificate when the old one is deleted, so adding a name there needs `infra/hetzner/apply-k3s-config.sh`, not a restart.
 
-The kubeconfig holds a client certificate and does not expire on its own, so auth is rarely the problem.
+The kubeconfig holds no credential; auth comes from the tailnet grant to `tag:k8s-operator`. A 403 or the wrong user in `kubectl auth whoami` means the policy grant, not the kubeconfig. A TLS handshake timeout right after the operator restarts is the proxy fetching its certificate; retry.
 
 ## Flux stopped reconciling
 
