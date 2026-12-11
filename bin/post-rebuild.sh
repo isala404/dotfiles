@@ -10,19 +10,84 @@ DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 # public repo. This script discovers its own location, so nothing is hardcoded.
 ln -sfn "$DOTFILES_DIR" "$HOME/.dotfiles"
 
-# Install skills for AI coding agents
-bunx skills add "$DOTFILES_DIR/skills" -g --agent claude-code codex -y
-bunx skills add https://github.com/anthropics/skills/tree/main/skills --skill webapp-testing -g --agent claude-code codex -y
-bunx skills add https://github.com/mattpocock/skills/tree/main/skills --skill grill-me prototype -g --agent claude-code codex -y
-bunx skills add https://github.com/Leonxlnx/taste-skill/tree/main/skills --skill design-taste-frontend -g --agent claude-code codex -y
-bunx skills add firecrawl/anydoc -g --agent claude-code codex -y
+# Install Memory MCP binary if missing (local repo build or latest CI artifact via gh).
+mkdir -p "$HOME/.local/bin"
+if [ ! -x "$HOME/.local/bin/memory" ]; then
+  if [ -d "$HOME/Projects/isala/memory-mcp" ] && command -v go >/dev/null 2>&1; then
+    (cd "$HOME/Projects/isala/memory-mcp" && go build -o "$HOME/.local/bin/memory" ./cmd/memory)
+  elif command -v gh >/dev/null 2>&1; then
+    tmp_mem="$(mktemp -d)"
+    trap 'rm -rf "$tmp_mem"' EXIT
+    run_id="$(gh run list -R isala404/memory-mcp -w ci.yml -s success -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
+    if [ -n "$run_id" ] && gh run download "$run_id" -R isala404/memory-mcp -n memory-darwin-arm64 -D "$tmp_mem" 2>/dev/null; then
+      tar -xzf "$tmp_mem"/memory-darwin-arm64.tar.gz -C "$HOME/.local/bin" memory
+      chmod 755 "$HOME/.local/bin/memory"
+    fi
+  fi
+fi
 
-# Sync AGENTS.md to all agent config locations
+# Install Memory MCP local wrapper (streams machine token from BWS agents vault; zero plaintext on disk).
+cat >"$HOME/.local/bin/memory-mcp-local" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+
+SECRETCTL="${SECRETCTL:-$HOME/.nix-profile/bin/secretctl}"
+if [[ ! -x "$SECRETCTL" ]]; then
+  SECRETCTL="$(command -v secretctl)"
+fi
+
+exec "$HOME/.local/bin/memory" mcp \
+  -url https://isala.me/v1/api/memory-mcp \
+  -token-file <("$SECRETCTL" reveal secret://bws/agents/0ece1afd-9c5a-4955-91db-b50c009106d1)
+EOF
+chmod 755 "$HOME/.local/bin/memory-mcp-local"
+
+# Register Memory MCP globally across installed AI agents (idempotent).
+if command -v claude >/dev/null 2>&1; then
+  claude mcp list 2>/dev/null | grep -q '^memory:' || \
+    claude mcp add --scope user --transport stdio memory -- "$HOME/.local/bin/memory-mcp-local" || true
+fi
+if command -v codex >/dev/null 2>&1; then
+  codex mcp list 2>/dev/null | grep -q '^memory ' || \
+    codex mcp add memory -- "$HOME/.local/bin/memory-mcp-local" || true
+fi
+mkdir -p "$HOME/.gemini/config"
+if [ ! -s "$HOME/.gemini/config/mcp_config.json" ]; then
+  cat >"$HOME/.gemini/config/mcp_config.json" <<EOF
+{
+  "mcpServers": {
+    "memory": {
+      "command": "$HOME/.local/bin/memory-mcp-local",
+      "args": []
+    }
+  }
+}
+EOF
+fi
+mkdir -p "$HOME/.config/opencode"
+if [ ! -f "$HOME/.config/opencode/opencode.jsonc" ]; then
+  cat >"$HOME/.config/opencode/opencode.jsonc" <<EOF
+{
+  "\$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "memory": {
+      "type": "local",
+      "command": ["$HOME/.local/bin/memory-mcp-local"],
+      "enabled": true
+    }
+  }
+}
+EOF
+fi
+
+# Sync minimal memory_init bootstrap stub to all agent config locations.
+# Full instructions, memories, skills, and project journals live on Memory MCP.
 agents_src="$DOTFILES_DIR/workflows/base/AGENTS.md"
 targets=(
   "$HOME/.claude/CLAUDE.md"
   "$HOME/.agents/AGENTS.md"
   "$HOME/.codex/AGENTS.md"
+  "$HOME/.gemini/GEMINI.md"
 )
 
 for target in "${targets[@]}"; do
@@ -33,25 +98,3 @@ done
 # Codex user rules
 mkdir -p "$HOME/.codex/rules"
 cp "$DOTFILES_DIR/workflows/base/isala.rules" "$HOME/.codex/rules/isala.rules"
-
-# Sync per-project agent docs: AGENTS.md is the synced file, CLAUDE.md is a symlink to it.
-# A sibling AGENTS.<LocalHostName>.md overlay, if present, is appended for that host only.
-sync_project_agents() {
-  local src="$1" project_dir="$2"
-  [ -d "$project_dir" ] || return 0
-  cp "$src" "$project_dir/AGENTS.md"
-
-  local host overlay
-  host="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
-  overlay="$(dirname "$src")/AGENTS.$host.md"
-  if [ -f "$overlay" ]; then
-    printf '\n' >>"$project_dir/AGENTS.md"
-    cat "$overlay" >>"$project_dir/AGENTS.md"
-  fi
-
-  ln -sfn AGENTS.md "$project_dir/CLAUDE.md"
-}
-
-sync_project_agents \
-  "$DOTFILES_DIR/workflows/agent-sandbox/AGENTS.md" \
-  "$HOME/Projects/agent-sandbox"
