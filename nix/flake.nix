@@ -101,15 +101,6 @@
       # =============================================
 
       darwinConfigurations = {
-        # M1 Office Computer
-        # Usage: darwin-rebuild switch --flake .#m1-wso2
-        "m1-wso2" = mkDarwinSystem {
-          hostname = "m1-wso2";
-          user = "isala";
-          hostConfig = ./hosts/darwin/m1-wso2.nix;
-          homeConfig = import ./home/isala.nix;
-        };
-
         # M3 Personal Computer
         # Usage: darwin-rebuild switch --flake .#m3-personal
         "m3-personal" = mkDarwinSystem {
@@ -147,6 +138,6 @@
         nixpkgs.legacyPackages.aarch64-linux.callPackage ./pkgs/secretctl.nix
           { };
 
-      darwinPackages = self.darwinConfigurations."m1-wso2".pkgs;
+      darwinPackages = self.darwinConfigurations."m3-personal".pkgs;
     };
 }

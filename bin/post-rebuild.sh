@@ -13,8 +13,8 @@ ln -sfn "$DOTFILES_DIR" "$HOME/.dotfiles"
 # Install Memory MCP binary if missing (local repo build or latest CI artifact via gh).
 mkdir -p "$HOME/.local/bin"
 if [ ! -x "$HOME/.local/bin/memory" ]; then
-  if [ -d "$HOME/Projects/isala/memory-mcp" ] && command -v go >/dev/null 2>&1; then
-    (cd "$HOME/Projects/isala/memory-mcp" && go build -o "$HOME/.local/bin/memory" ./cmd/memory)
+  if [ -d "$HOME/Projects/memory-mcp" ] && command -v go >/dev/null 2>&1; then
+    (cd "$HOME/Projects/memory-mcp" && go build -o "$HOME/.local/bin/memory" ./cmd/memory)
   elif command -v gh >/dev/null 2>&1; then
     tmp_mem="$(mktemp -d)"
     trap 'rm -rf "$tmp_mem"' EXIT

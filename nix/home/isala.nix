@@ -1,4 +1,4 @@
-# Home configuration for isala (M1 Office)
+# Home configuration for isala
 { ... }:
 {
   imports = [
