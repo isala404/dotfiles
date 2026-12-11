@@ -10,24 +10,24 @@ DOTFILES_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 # public repo. This script discovers its own location, so nothing is hardcoded.
 ln -sfn "$DOTFILES_DIR" "$HOME/.dotfiles"
 
-# Install Memory MCP binary if missing (local repo build or latest CI artifact via gh).
+# Install Mainframe binary if missing (local repo build or latest CI artifact via gh).
 mkdir -p "$HOME/.local/bin"
-if [ ! -x "$HOME/.local/bin/memory" ]; then
+if [ ! -x "$HOME/.local/bin/mainframe" ]; then
   if [ -d "$HOME/Projects/memory-mcp" ] && command -v go >/dev/null 2>&1; then
-    (cd "$HOME/Projects/memory-mcp" && go build -o "$HOME/.local/bin/memory" ./cmd/memory)
+    (cd "$HOME/Projects/memory-mcp" && go build -o "$HOME/.local/bin/mainframe" ./cmd/mainframe)
   elif command -v gh >/dev/null 2>&1; then
     tmp_mem="$(mktemp -d)"
     trap 'rm -rf "$tmp_mem"' EXIT
     run_id="$(gh run list -R isala404/memory-mcp -w ci.yml -s success -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
-    if [ -n "$run_id" ] && gh run download "$run_id" -R isala404/memory-mcp -n memory-darwin-arm64 -D "$tmp_mem" 2>/dev/null; then
-      tar -xzf "$tmp_mem"/memory-darwin-arm64.tar.gz -C "$HOME/.local/bin" memory
-      chmod 755 "$HOME/.local/bin/memory"
+    if [ -n "$run_id" ] && gh run download "$run_id" -R isala404/memory-mcp -n mainframe-darwin-arm64 -D "$tmp_mem" 2>/dev/null; then
+      tar -xzf "$tmp_mem"/mainframe-darwin-arm64.tar.gz -C "$HOME/.local/bin" mainframe
+      chmod 755 "$HOME/.local/bin/mainframe"
     fi
   fi
 fi
 
-# Install Memory MCP local wrapper (streams machine token from BWS agents vault; zero plaintext on disk).
-cat >"$HOME/.local/bin/memory-mcp-local" <<'EOF'
+# Install Mainframe local wrapper (streams machine token from BWS agents vault; zero plaintext on disk).
+cat >"$HOME/.local/bin/mainframe-local" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 
@@ -36,28 +36,28 @@ if [[ ! -x "$SECRETCTL" ]]; then
   SECRETCTL="$(command -v secretctl)"
 fi
 
-exec "$HOME/.local/bin/memory" mcp \
-  -url https://isala.me/v1/api/memory-mcp \
+exec "$HOME/.local/bin/mainframe" mcp \
+  -url https://mainframe.isala.me/mcp \
   -token-file <("$SECRETCTL" reveal secret://bws/agents/0ece1afd-9c5a-4955-91db-b50c009106d1)
 EOF
-chmod 755 "$HOME/.local/bin/memory-mcp-local"
+chmod 755 "$HOME/.local/bin/mainframe-local"
 
-# Register Memory MCP globally across installed AI agents (idempotent).
+# Register Mainframe MCP globally across installed AI agents (idempotent).
 if command -v claude >/dev/null 2>&1; then
-  claude mcp list 2>/dev/null | grep -q '^memory:' || \
-    claude mcp add --scope user --transport stdio memory -- "$HOME/.local/bin/memory-mcp-local" || true
+  claude mcp list 2>/dev/null | grep -q '^mainframe:' || \
+    claude mcp add --scope user --transport stdio mainframe -- "$HOME/.local/bin/mainframe-local" || true
 fi
 if command -v codex >/dev/null 2>&1; then
-  codex mcp list 2>/dev/null | grep -q '^memory ' || \
-    codex mcp add memory -- "$HOME/.local/bin/memory-mcp-local" || true
+  codex mcp list 2>/dev/null | grep -q '^mainframe ' || \
+    codex mcp add mainframe -- "$HOME/.local/bin/mainframe-local" || true
 fi
 mkdir -p "$HOME/.gemini/config"
 if [ ! -s "$HOME/.gemini/config/mcp_config.json" ]; then
   cat >"$HOME/.gemini/config/mcp_config.json" <<EOF
 {
   "mcpServers": {
-    "memory": {
-      "command": "$HOME/.local/bin/memory-mcp-local",
+    "mainframe": {
+      "command": "$HOME/.local/bin/mainframe-local",
       "args": []
     }
   }
@@ -70,9 +70,9 @@ if [ ! -f "$HOME/.config/opencode/opencode.jsonc" ]; then
 {
   "\$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "memory": {
+    "mainframe": {
       "type": "local",
-      "command": ["$HOME/.local/bin/memory-mcp-local"],
+      "command": ["$HOME/.local/bin/mainframe-local"],
       "enabled": true
     }
   }
